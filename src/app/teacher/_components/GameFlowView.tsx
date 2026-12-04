@@ -180,7 +180,7 @@ export default function GameFlowView({
       onReveal={() => revealAnswer(classId, game)}
       advanceLabel={isLast ? "게임 종료" : "다음 라운드 ▶"}
       onAdvance={() => advanceRound(classId, game)}
-      headerActions={<ScoreboardButton />}
+      headerActions={<ScoreboardButton runId={game.runId} />}
     />
   );
 }

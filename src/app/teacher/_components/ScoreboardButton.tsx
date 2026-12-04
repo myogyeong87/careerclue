@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { subscribeAllSubmissions } from "@/lib/submissions";
+import { subscribeRunSubmissions } from "@/lib/submissions";
 import { buildLeaderboard } from "@/lib/ranking";
 import { tfs } from "@/lib/teacherFontSize";
 import type { Submission } from "@/lib/types";
 import { useClassId } from "@/lib/classContext";
 import Modal from "@/app/_components/Modal";
 
-/** 게임 진행 중 교사가 지금까지의 누적 점수 순위를 확인하는 버튼 + 모달 */
-export default function ScoreboardButton() {
+/** 게임 진행 중 교사가 이번 게임의 지금까지 점수 순위를 확인하는 버튼 + 모달 */
+export default function ScoreboardButton({ runId }: { runId: string | null }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -21,15 +21,18 @@ export default function ScoreboardButton() {
       >
         📊 중간 점수
       </button>
-      {open && <ScoreboardModal onClose={() => setOpen(false)} />}
+      {open && <ScoreboardModal runId={runId} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function ScoreboardModal({ onClose }: { onClose: () => void }) {
+function ScoreboardModal({ runId, onClose }: { runId: string | null; onClose: () => void }) {
   const classId = useClassId();
   const [submissions, setSubmissions] = useState<Submission[]>([]);
-  useEffect(() => subscribeAllSubmissions(classId, setSubmissions), [classId]);
+  useEffect(
+    () => subscribeRunSubmissions(classId, runId, setSubmissions),
+    [classId, runId],
+  );
   const leaderboard = useMemo(() => buildLeaderboard(submissions), [submissions]);
 
   return (
@@ -38,7 +41,7 @@ function ScoreboardModal({ onClose }: { onClose: () => void }) {
       className="flex max-h-[85vh] w-full max-w-5xl flex-col gap-5"
     >
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-3xl font-semibold">📊 지금까지 누적 점수</h2>
+        <h2 className="text-3xl font-semibold">📊 지금까지 점수</h2>
         <button
           type="button"
           onClick={onClose}

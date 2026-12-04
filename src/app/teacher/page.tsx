@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { endGameNow, resetToLobby, resumeGame, subscribeGameState } from "@/lib/game";
+import { endGameNow, resumeGame, subscribeGameState } from "@/lib/game";
 import { subscribeAssignMode, subscribeClasses } from "@/lib/classes";
 import { ClassIdProvider, useClassId } from "@/lib/classContext";
 import { LEGACY_CLASS_ID, migrateLegacyDataIfNeeded } from "@/lib/migration";
@@ -197,23 +197,6 @@ function ClassScreen({
     }
   };
 
-  const handleReset = async () => {
-    if (busy) return;
-    if (
-      !window.confirm(
-        "대기실로 초기화할까요? 이번 게임의 제출 기록과 대기 학생 목록이 사라져요. (이전 게임까지의 누적 점수와 학생 명단은 남아요)",
-      )
-    ) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await resetToLobby(classId, game);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -247,16 +230,6 @@ function ClassScreen({
               className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-base font-semibold text-[var(--color-primary-ink)] transition hover:opacity-80 disabled:opacity-50"
             >
               🔙 게임 화면으로
-            </button>
-          )}
-          {!showSettings && hasStarted && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleReset}
-              className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-base font-semibold text-[var(--color-muted)] transition hover:text-[var(--foreground)] disabled:opacity-50"
-            >
-              🔄 초기화
             </button>
           )}
           {!showSettings && (

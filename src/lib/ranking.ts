@@ -14,7 +14,7 @@ export interface RankGroup {
   entries: RankedEntry[];
 }
 
-/** 실제 게임 제출만으로 학생별 누적 점수 순위를 계산 */
+/** 실제 게임 제출만으로 학생별 점수 순위를 계산 */
 export function buildLeaderboard(submissions: Submission[]): RankedEntry[] {
   const totals = new Map<string, { studentName: string; score: number }>();
   submissions.forEach((s) => {

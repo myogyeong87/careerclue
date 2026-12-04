@@ -79,7 +79,7 @@ export default function ClassQuestionSection({
       game &&
       isRoundInProgress(game) &&
       !window.confirm(
-        `${classInfo.name}에서 게임이 진행 중이에요. 그래도 문제를 바꿀까요? (누적 점수는 남아요)`,
+        `${classInfo.name}에서 게임이 진행 중이에요. 그래도 문제를 바꿀까요? 새 게임으로 시작해서 점수는 0점부터 다시 세요.`,
       )
     ) {
       return;

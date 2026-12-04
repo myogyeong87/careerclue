@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { isRoundInProgress, subscribeGameState } from "@/lib/game";
 import { useCountdownAutoStart } from "@/lib/useCountdownAutoStart";
-import { subscribeAllSubmissions, subscribeStudentSubmissions } from "@/lib/submissions";
+import { subscribeRunSubmissions, subscribeStudentSubmissions } from "@/lib/submissions";
 import { buildLeaderboard } from "@/lib/ranking";
 import { PRACTICE_JOB, PRACTICE_SCORING } from "@/lib/practice";
 import { EMPTY_GAME_STATE, type GameState, type Submission } from "@/lib/types";
@@ -36,18 +36,17 @@ export default function GameView({
     [classId, studentId],
   );
 
-  const cumulativeScore = useMemo(
-    () => myAllSubmissions.reduce((sum, s) => sum + s.score, 0),
-    [myAllSubmissions],
-  );
-
-  // 성적표는 이번 게임 문제만 (누적 점수는 이전 게임까지 포함)
+  // 점수·성적표 모두 이번 게임 문제만 (이전 게임 점수와 합치지 않음)
   const sortedMySubmissions = useMemo(
     () =>
       myAllSubmissions
         .filter((s) => s.runId === game.runId)
         .sort((a, b) => a.jobIndex - b.jobIndex),
     [myAllSubmissions, game.runId],
+  );
+  const myScore = useMemo(
+    () => sortedMySubmissions.reduce((sum, s) => sum + s.score, 0),
+    [sortedMySubmissions],
   );
 
   if (game.phase === "finished" && !game.rankRevealDone) {
@@ -66,9 +65,9 @@ export default function GameView({
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-8">
         <div className="text-center">
           <h1 className="text-2xl">게임이 끝났어요!</h1>
-          <MyRank studentId={studentId} />
+          <MyRank studentId={studentId} runId={game.runId} />
           <p className="font-[family-name:var(--font-accent)] text-2xl text-[var(--color-primary-ink)]">
-            누적 점수 {cumulativeScore}점
+            내 점수 {myScore}점
           </p>
         </div>
 
@@ -186,15 +185,15 @@ export default function GameView({
             문제 {game.currentIndex + 1} / {game.jobs.length}
           </span>
           <span className="rounded-full bg-[var(--color-primary)] px-4 py-1.5 font-[family-name:var(--font-accent)] text-xl text-[var(--color-on-primary)] shadow-[var(--shadow-card)]">
-            ⭐ {cumulativeScore}점
+            ⭐ {myScore}점
           </span>
         </div>
       }
       footer={
         <div className="flex items-center justify-between rounded-[var(--radius-card)] border-2 border-[var(--color-primary)] bg-[var(--color-surface)] px-5 py-3 shadow-[var(--shadow-card)]">
-          <span className="text-xl font-semibold">누적 점수</span>
+          <span className="text-xl font-semibold">내 점수</span>
           <span className="font-[family-name:var(--font-accent)] text-4xl text-[var(--color-primary-ink)]">
-            {cumulativeScore}점
+            {myScore}점
           </span>
         </div>
       }
@@ -203,10 +202,10 @@ export default function GameView({
 }
 
 /** 전체 순위표가 공개된 뒤 내 순위만 보여줌 (다른 학생의 이름·점수는 표시하지 않음) */
-function MyRank({ studentId }: { studentId: string }) {
+function MyRank({ studentId, runId }: { studentId: string; runId: string | null }) {
   const classId = useClassId();
   const [all, setAll] = useState<Submission[]>([]);
-  useEffect(() => subscribeAllSubmissions(classId, setAll), [classId]);
+  useEffect(() => subscribeRunSubmissions(classId, runId, setAll), [classId, runId]);
   const me = useMemo(
     () => buildLeaderboard(all).find((e) => e.studentId === studentId),
     [all, studentId],

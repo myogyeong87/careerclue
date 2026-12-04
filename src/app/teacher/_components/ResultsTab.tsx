@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { finishRankReveal, setRankRevealStep, subscribeGameState } from "@/lib/game";
-import { subscribeAllSubmissions } from "@/lib/submissions";
+import { subscribeRunSubmissions } from "@/lib/submissions";
 import { buildLeaderboard, topRankGroups } from "@/lib/ranking";
 import { playDrumroll, playFanfare, playRankPop, playRevealChime } from "@/lib/sound";
 import { tfs } from "@/lib/teacherFontSize";
@@ -106,14 +106,14 @@ export default function ResultsTab() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => subscribeGameState(classId, setGame), [classId]);
-  useEffect(() => subscribeAllSubmissions(classId, setSubmissions), [classId]);
-
-  // 순위표는 반의 누적 점수(이전 게임 포함), 오답노트·특별상은 이번 게임 제출만
-  const leaderboard = useMemo(() => buildLeaderboard(submissions), [submissions]);
-  const runSubmissions = useMemo(
-    () => submissions.filter((s) => s.runId === game.runId),
-    [submissions, game.runId],
+  // 순위표·오답노트·특별상 모두 이번 게임 제출만
+  useEffect(
+    () => subscribeRunSubmissions(classId, game.runId, setSubmissions),
+    [classId, game.runId],
   );
+
+  const leaderboard = useMemo(() => buildLeaderboard(submissions), [submissions]);
+  const runSubmissions = submissions;
   const groups = useMemo(() => topRankGroups(leaderboard), [leaderboard]);
   // 5위 → 1위 순으로 공개
   const revealOrder = useMemo(() => [...groups].reverse(), [groups]);

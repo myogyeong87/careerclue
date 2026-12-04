@@ -61,7 +61,7 @@ export interface Submission {
   studentId: string;
   studentName: string;
   roundId: string;
-  /** 제출 당시 게임 ID (GameState.runId). 문제 세트가 바뀌어도 누적 점수는 반 전체 제출로 계산 */
+  /** 제출 당시 게임 ID (GameState.runId). 점수·순위는 이번 게임(runId) 제출만으로 계산 */
   runId: string | null;
   jobIndex: number;
   /** 제출 당시 문제 이름. 문제 세트가 바뀐 뒤에도 성적표에 이름을 보여주기 위함 */

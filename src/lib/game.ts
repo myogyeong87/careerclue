@@ -1,7 +1,7 @@
 import { collection, getDocs, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "./firebase";
-import { classRef } from "./classes";
-import { clearRunSubmissions, gradeRound } from "./submissions";
+import { classRef, resetClassScores } from "./classes";
+import { gradeRound } from "./submissions";
 import { clearLobby } from "./lobby";
 import {
   DEFAULT_SCORING,
@@ -88,7 +88,7 @@ export function buildUniqueJobPool(sets: QuestionSet[]): Job[] {
   return pool;
 }
 
-/** 새 게임(문제 목록) 적용. 반의 누적 점수(이전 게임 제출)는 지우지 않고, 새 runId로 이번 게임을 구분 */
+/** 새 게임(문제 목록) 적용. 새 runId로 이번 게임을 구분하므로 점수는 0부터 다시 셈 (이전 게임 제출은 순위·점수에 안 쓰임) */
 async function applyJobs(
   classId: string,
   activeSetId: string | null,
@@ -137,7 +137,7 @@ export interface SetSyncResult {
 
 /**
  * 반에 적용할 때 문제가 반 문서로 복사되므로, 세트를 고치면 이 세트를 쓰는 반에도 반영.
- * 아직 시작 전이고 세트 전체를 그대로 적용한 반만 문제·배점을 바꾸고(누적 점수·진행 상태는 그대로),
+ * 아직 시작 전이고 세트 전체를 그대로 적용한 반만 문제·배점을 바꾸고(점수·진행 상태는 그대로),
  * 진행 중이거나 랜덤으로 일부만 뽑은 반은 건드리지 않음
  */
 export async function syncEditedSetToClasses(
@@ -246,11 +246,11 @@ export async function advanceRound(classId: string, game: GameState): Promise<vo
 }
 
 /**
- * 진행 중인 게임을 완전히 중지하고 대기실(라운드 시작 전)로 되돌림. 현재 세트는 유지.
- * 이번 게임의 제출과 대기 인원만 초기화하고, 이전 게임까지의 누적 점수와 학생 명단은 남김
+ * 게임 초기화: 반의 점수·제출 기록(연습 포함)과 대기 인원을 지우고 첫 문제 전으로 되돌림.
+ * 적용된 문제 세트와 학생 명단은 남김
  */
-export async function resetToLobby(classId: string, game: GameState): Promise<void> {
-  await clearRunSubmissions(classId, game.runId);
+export async function resetClassGame(classId: string): Promise<void> {
+  await resetClassScores(classId);
   await clearLobby(classId);
   await updateDoc(classRef(classId), {
     currentIndex: -1,
@@ -264,6 +264,7 @@ export async function resetToLobby(classId: string, game: GameState): Promise<vo
     rankRevealStep: 0,
     rankRevealDone: false,
     roundStartTimes: {},
+    practice: null,
   });
 }
 

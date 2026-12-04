@@ -18,7 +18,7 @@ import type { Job, Submission, SubmissionAttempt } from "./types";
 
 export const MAX_ATTEMPTS = 3;
 
-/** game: 실제 게임 제출 / practice: 연습 라운드 제출. 연습은 반 안의 별도 컬렉션이라 순위표·오답노트·누적 점수에 섞이지 않음 */
+/** game: 실제 게임 제출 / practice: 연습 라운드 제출. 연습은 반 안의 별도 컬렉션이라 순위표·오답노트·점수에 섞이지 않음 */
 export type SubmissionKind = "game" | "practice";
 
 export function submissionsCol(classId: string, kind: SubmissionKind = "game") {
@@ -138,12 +138,13 @@ export function subscribeStudentSubmissions(
   });
 }
 
-/** 반의 실제 게임 제출 전체 (누적 점수·순위표용) */
-export function subscribeAllSubmissions(
+/** 이번 게임(runId)의 실제 게임 제출 전체 (순위표·점수용). 점수는 게임마다 새로 세고 이전 게임과 합치지 않음 */
+export function subscribeRunSubmissions(
   classId: string,
+  runId: string | null,
   onChange: (submissions: Submission[]) => void,
 ) {
-  return onSnapshot(submissionsCol(classId), (snap) => {
+  return onSnapshot(query(submissionsCol(classId), where("runId", "==", runId)), (snap) => {
     onChange(snap.docs.map((d) => fromData(d.id, d.data())));
   });
 }
@@ -250,10 +251,4 @@ export async function resolvePendingSubmission(
 /** 연습 제출 전체 삭제 (연습 시작·종료 시) */
 export async function clearPracticeSubmissions(classId: string): Promise<void> {
   await deleteQueryFully(submissionsCol(classId, "practice"));
-}
-
-/** 이번 게임(runId)의 제출만 삭제. 이전 게임까지의 누적 점수는 남김 */
-export async function clearRunSubmissions(classId: string, runId: string | null): Promise<void> {
-  if (!runId) return;
-  await deleteQueryFully(query(submissionsCol(classId), where("runId", "==", runId)));
 }
