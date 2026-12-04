@@ -17,11 +17,12 @@ import type { ClassAssignMode, ClassInfo } from "@/lib/types";
 const SECTION =
   "flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4";
 
-type SettingsTab = "class" | "questions";
+type SettingsTab = "class" | "questions" | "common";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "class", label: "🏫 학급 관리" },
   { id: "questions", label: "📚 문제 관리" },
+  { id: "common", label: "🔧 공통 설정" },
 ];
 
 export default function SettingsPanel({
@@ -70,6 +71,8 @@ export default function SettingsPanel({
 
       {tab === "questions" ? (
         <QuestionSetsTab classes={classes} />
+      ) : tab === "common" ? (
+        <CommonSettings assignMode={assignMode} />
       ) : (
         <ClassManagement
           classInfo={classInfo}
@@ -81,7 +84,7 @@ export default function SettingsPanel({
   );
 }
 
-/** 학급 관리: 선택한 반 설정 + 모든 반 공통 설정 */
+/** 학급 관리: 화면 맨 위에서 고른 반 하나의 설정 */
 function ClassManagement({
   classInfo,
   assignMode,
@@ -91,30 +94,34 @@ function ClassManagement({
   assignMode: ClassAssignMode;
   onOpenQuestions: () => void;
 }) {
+  if (!classInfo) {
+    return (
+      <p className="text-sm text-[var(--color-muted)]">
+        위의 <b>＋ 새 반 만들기</b>로 반을 만들면 여기서 반별 문제·학생을 관리할 수 있어요.
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="text-sm text-[var(--color-muted)]">
+        아래 설정은 <b className="text-[var(--foreground)]">{classInfo.name}</b>에만 적용돼요.
+        다른 반은 화면 맨 위에서 반을 바꾼 뒤 설정하세요.
+      </p>
+      <ClassQuestionSection classInfo={classInfo} onOpenQuestions={onOpenQuestions} />
+      <ClassInfoSection classInfo={classInfo} assignMode={assignMode} />
+      <StudentRosterSection classInfo={classInfo} />
+      <DeleteClassSection key={classInfo.id} classInfo={classInfo} />
+    </>
+  );
+}
+
+/** 공통 설정: 모든 반에 똑같이 적용되는 설정 */
+function CommonSettings({ assignMode }: { assignMode: ClassAssignMode }) {
   const [capacity, setCapacity] = useLobbyCapacity();
 
   return (
     <>
-      {classInfo ? (
-        <>
-          <p className="text-sm text-[var(--color-muted)]">
-            아래 설정은 <b className="text-[var(--foreground)]">{classInfo.name}</b>에만 적용돼요.
-            다른 반은 화면 맨 위에서 반을 바꾼 뒤 설정하세요.
-          </p>
-          <ClassQuestionSection classInfo={classInfo} onOpenQuestions={onOpenQuestions} />
-          <ClassInfoSection classInfo={classInfo} assignMode={assignMode} />
-          <StudentRosterSection classInfo={classInfo} />
-          <DeleteClassSection key={classInfo.id} classInfo={classInfo} />
-        </>
-      ) : (
-        <p className="text-sm text-[var(--color-muted)]">
-          반을 만들면 여기서 반별 문제·학생을 관리할 수 있어요.
-        </p>
-      )}
-
-      <h3 className="mt-4 border-t border-[var(--color-border)] pt-6 text-lg font-semibold">
-        모든 반 공통
-      </h3>
+      <p className="text-sm text-[var(--color-muted)]">아래 설정은 모든 반에 똑같이 적용돼요.</p>
 
       <AssignModeSection assignMode={assignMode} />
 
