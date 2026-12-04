@@ -16,7 +16,7 @@ import {
 import QrModal from "@/app/_components/QrModal";
 import GameFlowView from "./_components/GameFlowView";
 import ResultsTab from "./_components/ResultsTab";
-import SettingsPanel from "./_components/SettingsPanel";
+import SettingsPanel, { type SettingsTab } from "./_components/SettingsPanel";
 import FontSizeControls from "./_components/FontSizeControls";
 import PinGate from "./_components/PinGate";
 import ClassBar from "./_components/ClassBar";
@@ -41,8 +41,17 @@ function TeacherHome() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [assignMode, setAssignMode] = useState<ClassAssignMode>("auto");
   const [storedClassId, setStoredClassId] = useStoredString(SELECTED_CLASS_KEY);
-  const [showSettings, setShowSettings] = useState(false);
+  const [showSettings, setShowSettingsState] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("class");
   const { size: fontSize } = useTeacherFontSize();
+
+  // 설정은 열 때마다 학급 관리 탭부터
+  const setShowSettings = (show: boolean) => {
+    if (show) setSettingsTab("class");
+    setShowSettingsState(show);
+  };
+  // 문제 관리·공통 설정은 반과 상관없으므로 맨 위 반 표시 대신 "모든 반 공통"
+  const showCommonBanner = showSettings && settingsTab !== "class";
 
   useEffect(() => {
     let cancelled = false;
@@ -100,12 +109,23 @@ function TeacherHome() {
         </p>
       ) : (
         <>
-          <ClassBar
-            classes={classes}
-            selected={selected}
-            prefixRequired={assignMode === "auto"}
-            onSelect={setStoredClassId}
-          />
+          {showCommonBanner ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-[var(--radius-card)] border-2 border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-1.5 font-[family-name:var(--font-heading)] text-4xl shadow-[var(--shadow-card)]">
+                🌐 모든 반 공통
+              </span>
+              <span className="text-base text-[var(--color-muted)]">
+                여기서 바꾼 내용은 모든 반에 똑같이 적용돼요.
+              </span>
+            </div>
+          ) : (
+            <ClassBar
+              classes={classes}
+              selected={selected}
+              prefixRequired={assignMode === "auto"}
+              onSelect={setStoredClassId}
+            />
+          )}
           {selected ? (
             <ClassIdProvider key={selected.id} classId={selected.id}>
               <ClassScreen
@@ -113,6 +133,8 @@ function TeacherHome() {
                 classes={classes}
                 showSettings={showSettings}
                 setShowSettings={setShowSettings}
+                settingsTab={settingsTab}
+                setSettingsTab={setSettingsTab}
                 assignMode={assignMode}
               />
             </ClassIdProvider>
@@ -120,6 +142,8 @@ function TeacherHome() {
             <SettingsPanel
               classInfo={null}
               classes={classes}
+              tab={settingsTab}
+              onTabChange={setSettingsTab}
               assignMode={assignMode}
               onClose={() => setShowSettings(false)}
             />
@@ -149,12 +173,16 @@ function ClassScreen({
   classes,
   showSettings,
   setShowSettings,
+  settingsTab,
+  setSettingsTab,
   assignMode,
 }: {
   classInfo: ClassInfo;
   classes: ClassInfo[];
   showSettings: boolean;
   setShowSettings: (show: boolean) => void;
+  settingsTab: SettingsTab;
+  setSettingsTab: (tab: SettingsTab) => void;
   assignMode: ClassAssignMode;
 }) {
   const classId = useClassId();
@@ -236,7 +264,7 @@ function ClassScreen({
             <button
               type="button"
               onClick={() => setShowSettings(true)}
-              className="text-sm text-[var(--foreground)]/40 transition hover:text-[var(--color-muted)]"
+              className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-base font-semibold text-[var(--color-muted)] transition hover:text-[var(--foreground)]"
             >
               ⚙ 설정
             </button>
@@ -248,6 +276,8 @@ function ClassScreen({
         <SettingsPanel
           classInfo={classInfo}
           classes={classes}
+          tab={settingsTab}
+          onTabChange={setSettingsTab}
           assignMode={assignMode}
           onClose={() => setShowSettings(false)}
         />

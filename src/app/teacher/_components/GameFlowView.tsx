@@ -12,10 +12,11 @@ import {
   subscribeGameState,
 } from "@/lib/game";
 import { subscribeLobby, type LobbyStudent } from "@/lib/lobby";
+import { subscribeQuestionSets } from "@/lib/questionSets";
 import { startPractice } from "@/lib/practice";
 import { useClassId } from "@/lib/classContext";
 import { useOrigin } from "@/lib/useOrigin";
-import { EMPTY_GAME_STATE, type GameState } from "@/lib/types";
+import { EMPTY_GAME_STATE, type GameState, type QuestionSet } from "@/lib/types";
 import CaseFileCard from "@/app/_components/CaseFileCard";
 import QrCode from "@/app/_components/QrCode";
 import HowToPlayModal from "@/app/_components/HowToPlayModal";
@@ -28,6 +29,13 @@ import MadeBy from "@/app/_components/MadeBy";
 
 const START_COUNTDOWN_MS = 3000;
 
+/** 대기실에서 시작 전에 어떤 문제가 걸려 있는지 확인용 */
+function activeSetLabel(game: GameState, sets: QuestionSet[] | null): string {
+  if (!game.activeSetId) return "전체 세트 통합 랜덤";
+  if (!sets) return "문제 세트";
+  return sets.find((s) => s.id === game.activeSetId)?.name ?? "삭제된 세트";
+}
+
 export default function GameFlowView({
   onOpenSettings,
 }: {
@@ -39,8 +47,10 @@ export default function GameFlowView({
   const origin = useOrigin();
   const [showHowTo, setShowHowTo] = useState(false);
   const [startingPractice, setStartingPractice] = useState(false);
+  const [sets, setSets] = useState<QuestionSet[] | null>(null);
 
   useEffect(() => subscribeGameState(classId, setGame), [classId]);
+  useEffect(() => subscribeQuestionSets(setSets), []);
   useEffect(() => subscribeLobby(classId, setLobby), [classId]);
 
   const handleStartWithCountdown = () => {
@@ -121,7 +131,9 @@ export default function GameFlowView({
               <h2 className="font-[family-name:var(--font-heading)] text-3xl text-[var(--color-primary-ink)]">
                 커리어탐정
               </h2>
-              <p className="text-lg text-[var(--foreground)]">사건 파일 준비 완료!</p>
+              <p className="text-lg text-[var(--foreground)]">
+                📁 {activeSetLabel(game, sets)} · {game.jobs.length}문제
+              </p>
             </div>
           </div>
 

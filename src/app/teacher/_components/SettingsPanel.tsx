@@ -18,7 +18,7 @@ import type { ClassAssignMode, ClassInfo } from "@/lib/types";
 const SECTION =
   "flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4";
 
-type SettingsTab = "class" | "questions" | "common";
+export type SettingsTab = "class" | "questions" | "common";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "class", label: "🏫 학급 관리" },
@@ -29,16 +29,20 @@ const TABS: { id: SettingsTab; label: string }[] = [
 export default function SettingsPanel({
   classInfo,
   classes,
+  tab,
+  onTabChange: setTab,
   assignMode,
   onClose,
 }: {
   /** 선택한 반 (반이 하나도 없으면 null → 반별 설정은 숨김) */
   classInfo: ClassInfo | null;
   classes: ClassInfo[];
+  /** 탭은 맨 위 반 표시와 맞추려고 부모가 가짐 */
+  tab: SettingsTab;
+  onTabChange: (tab: SettingsTab) => void;
   assignMode: ClassAssignMode;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<SettingsTab>("class");
 
   return (
     <div className="flex flex-col gap-6">
