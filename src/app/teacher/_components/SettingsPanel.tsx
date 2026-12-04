@@ -3,6 +3,7 @@
 import { useState } from "react";
 import QuestionSetsTab from "./QuestionSetsTab";
 import ClassForm from "./ClassForm";
+import ClassQuestionSection from "./ClassQuestionSection";
 import {
   DeleteAllClassesSection,
   DeleteClassSection,
@@ -16,22 +17,48 @@ import type { ClassAssignMode, ClassInfo } from "@/lib/types";
 const SECTION =
   "flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4";
 
+type SettingsTab = "class" | "questions";
+
+const TABS: { id: SettingsTab; label: string }[] = [
+  { id: "class", label: "🏫 학급 관리" },
+  { id: "questions", label: "📚 문제 관리" },
+];
+
 export default function SettingsPanel({
   classInfo,
+  classes,
   assignMode,
   onClose,
 }: {
   /** 선택한 반 (반이 하나도 없으면 null → 반별 설정은 숨김) */
   classInfo: ClassInfo | null;
+  classes: ClassInfo[];
   assignMode: ClassAssignMode;
   onClose: () => void;
 }) {
-  const [capacity, setCapacity] = useLobbyCapacity();
+  const [tab, setTab] = useState<SettingsTab>("class");
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl">설정</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" className="flex gap-1 rounded-[var(--radius-card)] bg-[var(--color-border)]/50 p-1">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-[var(--radius-card)] px-5 py-2 text-lg font-semibold transition ${
+                tab === t.id
+                  ? "bg-white text-[var(--foreground)] shadow-[var(--shadow-card)]"
+                  : "text-[var(--color-muted)] hover:text-[var(--foreground)]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={onClose}
@@ -41,11 +68,53 @@ export default function SettingsPanel({
         </button>
       </div>
 
-      {classInfo && <QuestionSetsTab />}
+      {tab === "questions" ? (
+        <QuestionSetsTab classes={classes} />
+      ) : (
+        <ClassManagement
+          classInfo={classInfo}
+          assignMode={assignMode}
+          onOpenQuestions={() => setTab("questions")}
+        />
+      )}
+    </div>
+  );
+}
 
-      {classInfo && <ClassInfoSection classInfo={classInfo} assignMode={assignMode} />}
+/** 학급 관리: 선택한 반 설정 + 모든 반 공통 설정 */
+function ClassManagement({
+  classInfo,
+  assignMode,
+  onOpenQuestions,
+}: {
+  classInfo: ClassInfo | null;
+  assignMode: ClassAssignMode;
+  onOpenQuestions: () => void;
+}) {
+  const [capacity, setCapacity] = useLobbyCapacity();
 
-      {classInfo && <StudentRosterSection classInfo={classInfo} />}
+  return (
+    <>
+      {classInfo ? (
+        <>
+          <p className="text-sm text-[var(--color-muted)]">
+            아래 설정은 <b className="text-[var(--foreground)]">{classInfo.name}</b>에만 적용돼요.
+            다른 반은 화면 맨 위에서 반을 바꾼 뒤 설정하세요.
+          </p>
+          <ClassQuestionSection classInfo={classInfo} onOpenQuestions={onOpenQuestions} />
+          <ClassInfoSection classInfo={classInfo} assignMode={assignMode} />
+          <StudentRosterSection classInfo={classInfo} />
+          <DeleteClassSection key={classInfo.id} classInfo={classInfo} />
+        </>
+      ) : (
+        <p className="text-sm text-[var(--color-muted)]">
+          반을 만들면 여기서 반별 문제·학생을 관리할 수 있어요.
+        </p>
+      )}
+
+      <h3 className="mt-4 border-t border-[var(--color-border)] pt-6 text-lg font-semibold">
+        모든 반 공통
+      </h3>
 
       <AssignModeSection assignMode={assignMode} />
 
@@ -70,12 +139,10 @@ export default function SettingsPanel({
         </label>
       </div>
 
-      {classInfo && <DeleteClassSection key={classInfo.id} classInfo={classInfo} />}
-
       <LegacyDataSection />
 
       <DeleteAllClassesSection />
-    </div>
+    </>
   );
 }
 

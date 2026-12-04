@@ -42,6 +42,7 @@ function classFromData(id: string, data: Record<string, unknown>): ClassInfo {
     prefix: (data.prefix as string) ?? "",
     createdAt: (data.createdAt as number) ?? 0,
     inProgress: currentIndex > -1 && data.phase !== "finished",
+    activeSetId: (data.activeSetId as string) ?? null,
   };
 }
 

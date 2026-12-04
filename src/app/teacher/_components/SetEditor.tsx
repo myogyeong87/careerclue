@@ -2,8 +2,20 @@
 
 import { useState } from "react";
 import { updateQuestionSet } from "@/lib/questionSets";
+import { syncEditedSetToClasses, type SetSyncResult } from "@/lib/game";
 import { charCountPreview } from "@/lib/text";
 import type { Job, QuestionSet } from "@/lib/types";
+
+function syncResultMessage({ updated, skipped }: SetSyncResult): string {
+  const parts = ["저장했어요."];
+  if (updated.length > 0) parts.push(`${updated.join(", ")}에도 바로 반영했어요.`);
+  if (skipped.length > 0) {
+    parts.push(
+      `${skipped.join(", ")}은(는) 이미 진행했거나 일부만 랜덤으로 뽑아서 그대로 뒀어요. 바꾸려면 학급 관리에서 다시 적용하세요.`,
+    );
+  }
+  return parts.join(" ");
+}
 
 function emptyJob(): Job {
   return { title: "", accepted: [], hints: ["", "", "", "", ""] };
@@ -29,6 +41,9 @@ export default function SetEditor({
   const [dragHintIndex, setDragHintIndex] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** 반에 반영할 때 "고치기 전" 기준이 되는 마지막 저장본 */
+  const [lastSaved, setLastSaved] = useState<QuestionSet>(initial);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
   const updateJob = (index: number, patch: Partial<Job>) => {
     setDraft((d) => ({
@@ -78,6 +93,7 @@ export default function SetEditor({
 
   const handleSave = async () => {
     setSaving(true);
+    setSyncMessage(null);
     try {
       await updateQuestionSet(draft.id, {
         name: draft.name,
@@ -85,6 +101,10 @@ export default function SetEditor({
         scoring: draft.scoring,
       });
       setDirty(false);
+      const saved = structuredClone(draft);
+      const sync = await syncEditedSetToClasses(lastSaved, saved);
+      setLastSaved(saved);
+      setSyncMessage(syncResultMessage(sync));
     } finally {
       setSaving(false);
     }
@@ -127,6 +147,9 @@ export default function SetEditor({
           문제 추가
         </button>
       </div>
+      {syncMessage && !dirty && (
+        <p className="text-sm text-[var(--color-success-ink)]">{syncMessage}</p>
+      )}
 
       {draft.jobs.length === 0 && (
         <p className="text-sm text-[var(--color-muted)]">

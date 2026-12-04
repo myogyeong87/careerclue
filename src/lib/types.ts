@@ -103,6 +103,8 @@ export interface ClassInfo {
   createdAt: number;
   /** 라운드 진행 중인지 (반 선택 전환 시 확인창용) */
   inProgress: boolean;
+  /** 이 반에 적용된 문제 세트 (통합 랜덤이거나 아직 없으면 null) */
+  activeSetId: string | null;
 }
 
 /** 학생 반 배정 방식. auto: 학번 앞 두 자리로 자동 배정, manual: 학생이 입장할 때 반을 직접 고름 */

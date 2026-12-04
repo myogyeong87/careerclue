@@ -1,4 +1,5 @@
-import { onSnapshot, updateDoc } from "firebase/firestore";
+import { collection, getDocs, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { db } from "./firebase";
 import { classRef } from "./classes";
 import { clearRunSubmissions, gradeRound } from "./submissions";
 import { clearLobby } from "./lobby";
@@ -120,6 +121,49 @@ export async function applySetToGame(
   count: number | null = null,
 ): Promise<void> {
   await applyJobs(classId, set.id, pickRandomJobs(set.jobs, count), set.scoring);
+}
+
+function sameJobs(a: Job[], b: Job[]): boolean {
+  const key = (jobs: Job[]) => JSON.stringify(jobs.map((j) => [j.title, j.accepted, j.hints]));
+  return key(a) === key(b);
+}
+
+export interface SetSyncResult {
+  /** 고친 문제로 바꿔 넣은 반 */
+  updated: string[];
+  /** 이 세트를 쓰지만 이미 진행 중·진행했거나 일부만 랜덤으로 뽑아서 그대로 둔 반 */
+  skipped: string[];
+}
+
+/**
+ * 반에 적용할 때 문제가 반 문서로 복사되므로, 세트를 고치면 이 세트를 쓰는 반에도 반영.
+ * 아직 시작 전이고 세트 전체를 그대로 적용한 반만 문제·배점을 바꾸고(누적 점수·진행 상태는 그대로),
+ * 진행 중이거나 랜덤으로 일부만 뽑은 반은 건드리지 않음
+ */
+export async function syncEditedSetToClasses(
+  before: QuestionSet,
+  after: QuestionSet,
+): Promise<SetSyncResult> {
+  const snap = await getDocs(
+    query(collection(db, "classes"), where("activeSetId", "==", before.id)),
+  );
+  const result: SetSyncResult = { updated: [], skipped: [] };
+  for (const d of snap.docs) {
+    const data = d.data();
+    const name = (data.name as string) ?? "";
+    const game = gameStateFromData(data);
+    const notStarted = game.currentIndex === -1 && game.phase === "idle";
+    const upToDate =
+      sameJobs(game.jobs, after.jobs) && game.scoring.join() === after.scoring.join();
+    if (upToDate) continue;
+    if (notStarted && sameJobs(game.jobs, before.jobs)) {
+      await updateDoc(classRef(d.id), { jobs: after.jobs, scoring: after.scoring });
+      result.updated.push(name);
+    } else {
+      result.skipped.push(name);
+    }
+  }
+  return result;
 }
 
 /** 여러 세트를 합친 문제 풀(pool)에서 count개를 무작위로 뽑아 적용, 비워두면 풀 전체를 순서 그대로 적용. 특정 세트에 속한 게 아니므로 activeSetId는 null, scoring은 기본값 사용 */

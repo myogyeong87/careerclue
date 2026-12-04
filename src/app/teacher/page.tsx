@@ -110,6 +110,7 @@ function TeacherHome() {
             <ClassIdProvider key={selected.id} classId={selected.id}>
               <ClassScreen
                 classInfo={selected}
+                classes={classes}
                 showSettings={showSettings}
                 setShowSettings={setShowSettings}
                 assignMode={assignMode}
@@ -118,6 +119,7 @@ function TeacherHome() {
           ) : showSettings ? (
             <SettingsPanel
               classInfo={null}
+              classes={classes}
               assignMode={assignMode}
               onClose={() => setShowSettings(false)}
             />
@@ -144,11 +146,13 @@ function TeacherHome() {
 /** 선택한 반의 게임 화면 (반을 바꾸면 key가 바뀌어 구독이 새로 연결됨) */
 function ClassScreen({
   classInfo,
+  classes,
   showSettings,
   setShowSettings,
   assignMode,
 }: {
   classInfo: ClassInfo;
+  classes: ClassInfo[];
   showSettings: boolean;
   setShowSettings: (show: boolean) => void;
   assignMode: ClassAssignMode;
@@ -270,6 +274,7 @@ function ClassScreen({
       {showSettings ? (
         <SettingsPanel
           classInfo={classInfo}
+          classes={classes}
           assignMode={assignMode}
           onClose={() => setShowSettings(false)}
         />

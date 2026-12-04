@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createQuestionSet,
   deleteQuestionSet,
@@ -9,17 +9,9 @@ import {
   questionSetToExportJson,
   subscribeQuestionSets,
 } from "@/lib/questionSets";
-import {
-  applyRandomPoolToGame,
-  applySetToGame,
-  buildUniqueJobPool,
-  isRoundInProgress,
-  subscribeGameState,
-} from "@/lib/game";
 import { DEFAULT_QUESTION_SET } from "@/lib/defaultQuestionSet";
-import { DEFAULT_SCORING, type GameState, type QuestionSet } from "@/lib/types";
+import { DEFAULT_SCORING, type ClassInfo, type QuestionSet } from "@/lib/types";
 import SetEditor from "./SetEditor";
-import { useClassId } from "@/lib/classContext";
 
 function downloadJson(filename: string, content: string) {
   const blob = new Blob([content], { type: "application/json" });
@@ -31,11 +23,10 @@ function downloadJson(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-export default function QuestionSetsTab() {
-  const classId = useClassId();
+/** 문제 관리: 모든 반이 함께 쓰는 문제 세트 만들기·고치기 (어느 반에 쓸지는 학급 관리에서 고름) */
+export default function QuestionSetsTab({ classes }: { classes: ClassInfo[] }) {
   const [sets, setSets] = useState<QuestionSet[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [game, setGame] = useState<GameState | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -44,97 +35,12 @@ export default function QuestionSetsTab() {
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const [randomCounts, setRandomCounts] = useState<Record<string, string>>({});
-  const [randomMessages, setRandomMessages] = useState<Record<string, string | null>>({});
+  useEffect(
+    () => subscribeQuestionSets(setSets, (err) => setLoadError(err.message)),
+    [],
+  );
 
-  const [poolCount, setPoolCount] = useState("");
-  const [poolMessage, setPoolMessage] = useState<string | null>(null);
-  const [poolBusy, setPoolBusy] = useState(false);
-
-  useEffect(() => {
-    const unsubSets = subscribeQuestionSets(setSets, (err) =>
-      setLoadError(err.message),
-    );
-    const unsubGame = subscribeGameState(classId, setGame);
-    return () => {
-      unsubSets();
-      unsubGame();
-    };
-  }, [classId]);
-
-  const confirmIfRoundInProgress = () => {
-    if (game && isRoundInProgress(game)) {
-      return window.confirm(
-        "진행 중인 라운드가 있어요. 그래도 바꿀까요?",
-      );
-    }
-    return true;
-  };
-
-  const handleApply = async (set: QuestionSet) => {
-    if (!confirmIfRoundInProgress()) return;
-    setBusyId(set.id);
-    try {
-      await applySetToGame(classId, set);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  /** 문제 수 입력을 파싱. 빈 값이면 null(=전체 적용), 유효하지 않으면 undefined 반환 */
-  const parseCountInput = (raw: string): number | null | undefined => {
-    const trimmed = raw.trim();
-    if (trimmed === "") return null;
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || n <= 0) return undefined;
-    return Math.floor(n);
-  };
-
-  const handleRandomApply = async (set: QuestionSet) => {
-    const count = parseCountInput(randomCounts[set.id] ?? "");
-    if (count === undefined) {
-      setRandomMessages((m) => ({ ...m, [set.id]: "1 이상의 숫자를 입력해주세요." }));
-      return;
-    }
-    if (!confirmIfRoundInProgress()) return;
-    const message =
-      count != null && count > set.jobs.length
-        ? `문제 수가 최대 ${set.jobs.length}개로 제한됐어요.`
-        : null;
-    setBusyId(set.id);
-    try {
-      await applySetToGame(classId, set, count);
-      setRandomMessages((m) => ({ ...m, [set.id]: message }));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const uniquePool = useMemo(() => buildUniqueJobPool(sets), [sets]);
-
-  const handlePoolApply = async () => {
-    const count = parseCountInput(poolCount);
-    if (count === undefined) {
-      setPoolMessage("1 이상의 숫자를 입력해주세요.");
-      return;
-    }
-    if (uniquePool.length === 0) {
-      setPoolMessage("적용할 수 있는 문제가 없어요.");
-      return;
-    }
-    if (!confirmIfRoundInProgress()) return;
-    const message =
-      count != null && count > uniquePool.length
-        ? `문제 수가 최대 ${uniquePool.length}개로 제한됐어요.`
-        : null;
-    setPoolBusy(true);
-    try {
-      await applyRandomPoolToGame(classId, uniquePool, count);
-      setPoolMessage(message);
-    } finally {
-      setPoolBusy(false);
-    }
-  };
+  const classesUsing = (set: QuestionSet) => classes.filter((c) => c.activeSetId === set.id);
 
   const handleDuplicate = async (set: QuestionSet) => {
     setBusyId(set.id);
@@ -147,7 +53,12 @@ export default function QuestionSetsTab() {
   };
 
   const handleDelete = async (set: QuestionSet) => {
-    if (!window.confirm(`"${set.name}" 세트를 삭제할까요?`)) return;
+    const using = classesUsing(set);
+    const note =
+      using.length > 0
+        ? `\n\n${using.map((c) => c.name).join(", ")}에 이미 적용된 문제는 그대로 남아요.`
+        : "";
+    if (!window.confirm(`"${set.name}" 세트를 삭제할까요?${note}`)) return;
     setBusyId(set.id);
     try {
       await deleteQuestionSet(set.id);
@@ -205,6 +116,12 @@ export default function QuestionSetsTab() {
 
   return (
     <div className="flex flex-col gap-6">
+      <p className="rounded-[var(--radius-card)] bg-[var(--color-primary)]/10 px-4 py-3 text-sm">
+        여기 있는 문제 세트는 <b>모든 반이 함께 써요.</b> 한 번 고치면 그 세트를 쓰는 반 모두에
+        반영되니 반마다 따로 고칠 필요가 없어요. (이미 게임을 시작한 반은 진행 중인 문제가 바뀌지
+        않도록 그대로 둬요.) 반마다 어떤 세트를 쓸지는 <b>학급 관리</b> 탭에서 골라요.
+      </p>
+
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
@@ -227,38 +144,6 @@ export default function QuestionSetsTab() {
         >
           기본 세트 20 가져오기
         </button>
-      </div>
-
-      <div className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-        <h3 className="font-[family-name:var(--font-heading)] text-sm font-semibold">
-          전체 세트 통합 랜덤 적용
-        </h3>
-        <p className="text-xs text-[var(--color-muted)]">
-          모든 세트의 문제를 합쳐(같은 직업은 하나만) 문제 수만큼 무작위로 뽑아 적용해요. 현재
-          합친 문제 수: {uniquePool.length}개
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="number"
-            min={1}
-            value={poolCount}
-            onChange={(e) => {
-              setPoolCount(e.target.value);
-              setPoolMessage(null);
-            }}
-            placeholder="문제 수 (비우면 전체)"
-            className="w-40 rounded-lg border border-[var(--color-primary)]/30 bg-white px-3 py-1.5 text-sm outline-none focus:border-[var(--color-primary)]"
-          />
-          <button
-            type="button"
-            disabled={poolBusy}
-            onClick={handlePoolApply}
-            className="rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-sm font-semibold text-[var(--color-on-primary)] disabled:opacity-60"
-          >
-            통합 랜덤 적용
-          </button>
-        </div>
-        {poolMessage && <p className="text-sm text-[var(--color-muted)]">{poolMessage}</p>}
       </div>
 
       {showImport && (
@@ -306,57 +191,38 @@ export default function QuestionSetsTab() {
         style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}
       >
         {sets.map((set) => {
-          const isActive = game?.activeSetId === set.id;
+          const using = classesUsing(set);
           return (
             <div
               key={set.id}
               className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-card)]"
             >
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold">
-                  {set.name}
-                </h3>
-                {isActive && (
-                  <span className="shrink-0 rounded-full bg-[var(--color-primary)] px-2 py-0.5 text-xs font-semibold text-[var(--color-on-primary)]">
-                    적용됨
-                  </span>
+              <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold">
+                {set.name}
+              </h3>
+              <p className="text-sm text-[var(--color-muted)]">문제 {set.jobs.length}개</p>
+              <div className="flex flex-wrap items-center gap-1 text-xs">
+                {using.length > 0 ? (
+                  <>
+                    <span className="text-[var(--color-muted)]">쓰는 반</span>
+                    {using.map((c) => (
+                      <span
+                        key={c.id}
+                        className="rounded-full bg-[var(--color-primary)] px-2 py-0.5 font-semibold text-[var(--color-on-primary)]"
+                      >
+                        {c.name}
+                      </span>
+                    ))}
+                  </>
+                ) : (
+                  <span className="text-[var(--color-muted)]">쓰는 반 없음</span>
                 )}
               </div>
-              <p className="text-sm text-[var(--color-muted)]">
-                문제 {set.jobs.length}개
-              </p>
               <div className="mt-2 flex flex-wrap gap-2 text-sm">
                 <button
                   type="button"
-                  disabled={busyId === set.id}
-                  onClick={() => handleApply(set)}
-                  className="rounded-lg bg-[var(--color-primary)] px-3 py-1.5 font-semibold text-[var(--color-on-primary)] disabled:opacity-60"
-                >
-                  적용하기
-                </button>
-                <input
-                  type="number"
-                  min={1}
-                  value={randomCounts[set.id] ?? ""}
-                  onChange={(e) => {
-                    setRandomCounts((m) => ({ ...m, [set.id]: e.target.value }));
-                    setRandomMessages((m) => ({ ...m, [set.id]: null }));
-                  }}
-                  placeholder="문제 수"
-                  className="w-20 rounded-lg border border-[var(--color-primary)]/30 bg-white px-2 py-1.5 outline-none focus:border-[var(--color-primary)]"
-                />
-                <button
-                  type="button"
-                  disabled={busyId === set.id}
-                  onClick={() => handleRandomApply(set)}
-                  className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 font-semibold text-[var(--color-primary-ink)] disabled:opacity-60"
-                >
-                  세트 내 랜덤 적용
-                </button>
-                <button
-                  type="button"
                   onClick={() => setEditingId(set.id)}
-                  className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 font-semibold"
+                  className="rounded-lg bg-[var(--color-primary)] px-3 py-1.5 font-semibold text-[var(--color-on-primary)]"
                 >
                   편집
                 </button>
@@ -384,9 +250,6 @@ export default function QuestionSetsTab() {
                   삭제
                 </button>
               </div>
-              {randomMessages[set.id] && (
-                <p className="text-sm text-[var(--color-muted)]">{randomMessages[set.id]}</p>
-              )}
             </div>
           );
         })}
