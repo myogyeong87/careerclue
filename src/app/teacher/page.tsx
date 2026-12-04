@@ -16,7 +16,7 @@ import {
 import QrModal from "@/app/_components/QrModal";
 import GameFlowView from "./_components/GameFlowView";
 import ResultsTab from "./_components/ResultsTab";
-import SettingsPanel, { type SettingsTab } from "./_components/SettingsPanel";
+import SettingsPanel from "./_components/SettingsPanel";
 import FontSizeControls from "./_components/FontSizeControls";
 import PinGate from "./_components/PinGate";
 import ClassBar from "./_components/ClassBar";
@@ -41,17 +41,8 @@ function TeacherHome() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [assignMode, setAssignMode] = useState<ClassAssignMode>("auto");
   const [storedClassId, setStoredClassId] = useStoredString(SELECTED_CLASS_KEY);
-  const [showSettings, setShowSettingsState] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("class");
+  const [showSettings, setShowSettings] = useState(false);
   const { size: fontSize } = useTeacherFontSize();
-
-  // 설정은 열 때마다 학급 관리 탭부터
-  const setShowSettings = (show: boolean) => {
-    if (show) setSettingsTab("class");
-    setShowSettingsState(show);
-  };
-  // 문제 관리·공통 설정은 반과 상관없으므로 맨 위 반 표시 대신 "모든 반 공통"
-  const showCommonBanner = showSettings && settingsTab !== "class";
 
   useEffect(() => {
     let cancelled = false;
@@ -109,58 +100,39 @@ function TeacherHome() {
         </p>
       ) : (
         <>
-          {showCommonBanner ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded-[var(--radius-card)] border-2 border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-1.5 font-[family-name:var(--font-heading)] text-4xl shadow-[var(--shadow-card)]">
-                🌐 모든 반 공통
-              </span>
-              <span className="text-base text-[var(--color-muted)]">
-                여기서 바꾼 내용은 모든 반에 똑같이 적용돼요.
-              </span>
-            </div>
-          ) : (
-            <ClassBar
-              classes={classes}
-              selected={selected}
-              prefixRequired={assignMode === "auto"}
-              onSelect={setStoredClassId}
-            />
-          )}
-          {selected ? (
-            <ClassIdProvider key={selected.id} classId={selected.id}>
-              <ClassScreen
-                classInfo={selected}
-                classes={classes}
-                showSettings={showSettings}
-                setShowSettings={setShowSettings}
-                settingsTab={settingsTab}
-                setSettingsTab={setSettingsTab}
-                assignMode={assignMode}
-              />
-            </ClassIdProvider>
-          ) : showSettings ? (
+          {showSettings && (
             <SettingsPanel
-              classInfo={null}
               classes={classes}
-              tab={settingsTab}
-              onTabChange={setSettingsTab}
+              initialClassId={selected?.id ?? null}
               assignMode={assignMode}
               onClose={() => setShowSettings(false)}
             />
-          ) : (
-            <div className="flex flex-col items-start gap-3">
-              <p className="text-xl">
-                위의 <b>＋ 새 반 만들기</b>로 수업할 반을 먼저 만들어주세요.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowSettings(true)}
-                className="text-sm text-[var(--color-muted)] underline"
-              >
-                ⚙ 설정
-              </button>
-            </div>
           )}
+          {/* 설정을 여는 동안에도 수업 화면은 숨겨만 둠 (카운트다운 자동 시작 등 구독 유지) */}
+          <div className={`${showSettings ? "hidden" : "flex"} flex-1 flex-col gap-6`}>
+            <ClassBar classes={classes} selected={selected} onSelect={setStoredClassId} />
+            {selected ? (
+              <ClassIdProvider key={selected.id} classId={selected.id}>
+                <ClassScreen
+                  prefixMissing={assignMode === "auto" && !selected.prefix}
+                  onOpenSettings={() => setShowSettings(true)}
+                />
+              </ClassIdProvider>
+            ) : (
+              <div className="flex flex-col items-start gap-3">
+                <p className="text-xl">
+                  <b>⚙ 설정 → 학급 관리</b>에서 수업할 반을 먼저 만들어주세요.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(true)}
+                  className="rounded-[var(--radius-card)] bg-[var(--color-primary)] px-5 py-2 text-lg font-semibold text-[var(--color-on-primary)]"
+                >
+                  ⚙ 설정 열기
+                </button>
+              </div>
+            )}
+          </div>
         </>
       )}
     </main>
@@ -169,21 +141,12 @@ function TeacherHome() {
 
 /** 선택한 반의 게임 화면 (반을 바꾸면 key가 바뀌어 구독이 새로 연결됨) */
 function ClassScreen({
-  classInfo,
-  classes,
-  showSettings,
-  setShowSettings,
-  settingsTab,
-  setSettingsTab,
-  assignMode,
+  prefixMissing,
+  onOpenSettings,
 }: {
-  classInfo: ClassInfo;
-  classes: ClassInfo[];
-  showSettings: boolean;
-  setShowSettings: (show: boolean) => void;
-  settingsTab: SettingsTab;
-  setSettingsTab: (tab: SettingsTab) => void;
-  assignMode: ClassAssignMode;
+  /** 자동 배정인데 학번 접두사가 없어 학생이 못 들어오는 반 */
+  prefixMissing: boolean;
+  onOpenSettings: () => void;
 }) {
   const classId = useClassId();
   const [game, setGame] = useState<GameState>(EMPTY_GAME_STATE);
@@ -196,7 +159,7 @@ function ClassScreen({
   const hasStarted = game.currentIndex > -1;
   const finished = game.phase === "finished";
 
-  const heading = showSettings ? "설정" : finished ? "게임 종료" : "커리어탐정";
+  const heading = finished ? "게임 종료" : "커리어탐정";
 
   const handleEnd = async () => {
     if (busy) return;
@@ -231,16 +194,14 @@ function ClassScreen({
         <h1 className="text-2xl">{heading}</h1>
         <div className="flex flex-wrap items-center gap-3">
           <FontSizeControls />
-          {!showSettings && (
-            <button
-              type="button"
-              onClick={() => setShowQr(true)}
-              className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-base font-semibold text-[var(--color-muted)] transition hover:text-[var(--foreground)]"
-            >
-              📱 학생 접속 QR
-            </button>
-          )}
-          {!showSettings && hasStarted && !finished && (
+          <button
+            type="button"
+            onClick={() => setShowQr(true)}
+            className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-base font-semibold text-[var(--color-muted)] transition hover:text-[var(--foreground)]"
+          >
+            📱 학생 접속 QR
+          </button>
+          {hasStarted && !finished && (
             <button
               type="button"
               disabled={busy}
@@ -250,7 +211,7 @@ function ClassScreen({
               ■ 게임 종료
             </button>
           )}
-          {!showSettings && finished && (
+          {finished && (
             <button
               type="button"
               disabled={busy}
@@ -260,32 +221,23 @@ function ClassScreen({
               🔙 게임 화면으로
             </button>
           )}
-          {!showSettings && (
-            <button
-              type="button"
-              onClick={() => setShowSettings(true)}
-              className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-base font-semibold text-[var(--color-muted)] transition hover:text-[var(--foreground)]"
-            >
-              ⚙ 설정
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-base font-semibold text-[var(--color-muted)] transition hover:text-[var(--foreground)]"
+          >
+            ⚙ 설정
+          </button>
         </div>
       </div>
 
-      {showSettings ? (
-        <SettingsPanel
-          classInfo={classInfo}
-          classes={classes}
-          tab={settingsTab}
-          onTabChange={setSettingsTab}
-          assignMode={assignMode}
-          onClose={() => setShowSettings(false)}
-        />
-      ) : finished ? (
-        <ResultsTab />
-      ) : (
-        <GameFlowView onOpenSettings={() => setShowSettings(true)} />
+      {prefixMissing && (
+        <p className="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-sm font-semibold text-[var(--color-danger)]">
+          이 반은 학번 접두사가 없어 학생이 들어올 수 없어요. ⚙ 설정 → 학급 관리 → 반 정보에서 정해주세요.
+        </p>
       )}
+
+      {finished ? <ResultsTab /> : <GameFlowView onOpenSettings={onOpenSettings} />}
 
       {showQr && (
         <QrModal

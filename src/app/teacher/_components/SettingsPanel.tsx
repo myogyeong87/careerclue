@@ -4,6 +4,7 @@ import { useState } from "react";
 import QuestionSetsTab from "./QuestionSetsTab";
 import ClassForm from "./ClassForm";
 import ClassQuestionSection from "./ClassQuestionSection";
+import CreateClassButton from "./CreateClassButton";
 import {
   DeleteAllClassesSection,
   DeleteClassSection,
@@ -13,12 +14,13 @@ import {
 import { DEFAULT_LOBBY_CAPACITY, useLobbyCapacity } from "@/lib/lobbyCapacity";
 import { setAssignMode, updateClassInfo } from "@/lib/classes";
 import { resetClassGame } from "@/lib/game";
+import { ClassIdProvider } from "@/lib/classContext";
 import type { ClassAssignMode, ClassInfo } from "@/lib/types";
 
 const SECTION =
   "flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4";
 
-export type SettingsTab = "class" | "questions" | "common";
+type SettingsTab = "class" | "questions" | "common";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "class", label: "🏫 학급 관리" },
@@ -26,52 +28,51 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "common", label: "🔧 공통 설정" },
 ];
 
+/** 설정 화면: 수업 화면과 분리. 반 표시는 학급 관리 탭 안에만 있음 */
 export default function SettingsPanel({
-  classInfo,
   classes,
-  tab,
-  onTabChange: setTab,
+  initialClassId,
   assignMode,
   onClose,
 }: {
-  /** 선택한 반 (반이 하나도 없으면 null → 반별 설정은 숨김) */
-  classInfo: ClassInfo | null;
   classes: ClassInfo[];
-  /** 탭은 맨 위 반 표시와 맞추려고 부모가 가짐 */
-  tab: SettingsTab;
-  onTabChange: (tab: SettingsTab) => void;
+  /** 학급 관리에서 처음 보여줄 반 (수업 화면에서 고른 반) */
+  initialClassId: string | null;
   assignMode: ClassAssignMode;
   onClose: () => void;
 }) {
+  const [tab, setTab] = useState<SettingsTab>("class");
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="flex gap-1 rounded-[var(--radius-card)] bg-[var(--color-border)]/50 p-1">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`rounded-[var(--radius-card)] px-5 py-2 text-lg font-semibold transition ${
-                tab === t.id
-                  ? "bg-white text-[var(--foreground)] shadow-[var(--shadow-card)]"
-                  : "text-[var(--color-muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <h1 className="text-2xl">⚙ 설정</h1>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-semibold"
+          className="rounded-[var(--radius-card)] bg-[var(--color-primary)] px-5 py-2 text-base font-semibold text-[var(--color-on-primary)]"
         >
-          게임 화면으로 돌아가기
+          ← 수업 화면으로
         </button>
+      </div>
+
+      <div role="tablist" className="flex w-fit flex-wrap gap-1 rounded-[var(--radius-card)] bg-[var(--color-border)]/50 p-1">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`rounded-[var(--radius-card)] px-5 py-2 text-lg font-semibold transition ${
+              tab === t.id
+                ? "bg-white text-[var(--foreground)] shadow-[var(--shadow-card)]"
+                : "text-[var(--color-muted)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {tab === "questions" ? (
@@ -80,7 +81,8 @@ export default function SettingsPanel({
         <CommonSettings assignMode={assignMode} />
       ) : (
         <ClassManagement
-          classInfo={classInfo}
+          classes={classes}
+          initialClassId={initialClassId}
           assignMode={assignMode}
           onOpenQuestions={() => setTab("questions")}
         />
@@ -89,34 +91,73 @@ export default function SettingsPanel({
   );
 }
 
-/** 학급 관리: 화면 맨 위에서 고른 반 하나의 설정 */
+/** 학급 관리: 반 목록에서 고른 반 하나의 설정 (수업 화면의 반과는 따로 고름) */
 function ClassManagement({
-  classInfo,
+  classes,
+  initialClassId,
   assignMode,
   onOpenQuestions,
 }: {
-  classInfo: ClassInfo | null;
+  classes: ClassInfo[];
+  initialClassId: string | null;
   assignMode: ClassAssignMode;
   onOpenQuestions: () => void;
 }) {
-  if (!classInfo) {
-    return (
-      <p className="text-sm text-[var(--color-muted)]">
-        위의 <b>＋ 새 반 만들기</b>로 반을 만들면 여기서 반별 문제·학생을 관리할 수 있어요.
-      </p>
-    );
-  }
+  const [managedId, setManagedId] = useState(initialClassId);
+  const prefixRequired = assignMode === "auto";
+  // 고른 반이 지워졌으면 첫 번째 반
+  const managed = classes.find((c) => c.id === managedId) ?? classes[0] ?? null;
+
   return (
     <>
-      <p className="text-sm text-[var(--color-muted)]">
-        아래 설정은 <b className="text-[var(--foreground)]">{classInfo.name}</b>에만 적용돼요.
-        다른 반은 화면 맨 위에서 반을 바꾼 뒤 설정하세요.
-      </p>
-      <ClassQuestionSection classInfo={classInfo} onOpenQuestions={onOpenQuestions} />
-      <GameResetSection classInfo={classInfo} />
-      <ClassInfoSection classInfo={classInfo} assignMode={assignMode} />
-      <StudentRosterSection classInfo={classInfo} />
-      <DeleteClassSection key={classInfo.id} classInfo={classInfo} />
+      <div className="flex flex-wrap items-center gap-2">
+        {classes.map((c) => {
+          const active = c.id === managed?.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setManagedId(c.id)}
+              aria-pressed={active}
+              className={`flex items-center gap-1.5 rounded-lg border-2 px-4 py-1.5 text-base font-semibold transition ${
+                active
+                  ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                  : "border-[var(--color-border)] bg-white hover:border-[var(--color-primary)]"
+              }`}
+            >
+              {c.name}
+              {c.inProgress && <span className="text-xs font-normal opacity-80">진행 중</span>}
+              {prefixRequired && !c.prefix && (
+                <span
+                  className="h-2 w-2 rounded-full bg-[var(--color-danger)]"
+                  title="학번 접두사 없음"
+                  aria-label="학번 접두사 없음"
+                />
+              )}
+            </button>
+          );
+        })}
+        <CreateClassButton prefixRequired={prefixRequired} onCreated={setManagedId} />
+      </div>
+
+      {managed ? (
+        <ClassIdProvider key={managed.id} classId={managed.id}>
+          {prefixRequired && !managed.prefix && (
+            <p className="rounded-lg bg-[var(--color-danger)]/15 px-3 py-2 text-sm font-semibold text-[var(--color-danger)]">
+              학번 접두사가 없어 학생이 이 반에 들어올 수 없어요. 아래 반 정보에서 정해주세요.
+            </p>
+          )}
+          <ClassQuestionSection classInfo={managed} onOpenQuestions={onOpenQuestions} />
+          <GameResetSection classInfo={managed} />
+          <ClassInfoSection classInfo={managed} assignMode={assignMode} />
+          <StudentRosterSection classInfo={managed} />
+          <DeleteClassSection classInfo={managed} />
+        </ClassIdProvider>
+      ) : (
+        <p className="text-base text-[var(--color-muted)]">
+          <b>＋ 새 반</b>을 눌러 수업할 반을 만들어주세요.
+        </p>
+      )}
     </>
   );
 }
